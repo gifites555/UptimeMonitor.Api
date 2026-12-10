@@ -24,6 +24,6 @@ public sealed class ApiKeyMiddleware(RequestDelegate next, IConfiguration config
                 SHA256.HashData(Encoding.UTF8.GetBytes(supplied))))
             { await next(context); return; }
         }
-        await Results.Problem(statusCode: 401, title: "Требуется ключ доступа", detail: "Передайте ключ в заголовке X-Api-Key.").ExecuteAsync(context);
+        await Results.Problem(statusCode: 401, title: "API key required", detail: "Provide your API key in the X-Api-Key header.").ExecuteAsync(context);
     }
 }

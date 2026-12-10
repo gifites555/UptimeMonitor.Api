@@ -5,6 +5,6 @@ namespace UptimeMonitor.Api.Models;
 
 public sealed class PublicHttpUrlAttribute : ValidationAttribute
 {
-    public PublicHttpUrlAttribute() : base("Укажите публичный HTTP/HTTPS URL без логина, пароля и фрагмента, на стандартном порту 80/443.") { }
+    public PublicHttpUrlAttribute() : base("Enter a public HTTP/HTTPS URL without credentials or a fragment, using the default port (80 or 443).") { }
     public override bool IsValid(object? value) => value is string url && PublicUrlPolicy.TryValidate(url, out _);
 }

@@ -56,7 +56,7 @@ public static class PublicUrlPolicy
     {
         var addresses = await Dns.GetHostAddressesAsync(context.DnsEndPoint.Host, token);
         if (addresses.Length == 0 || addresses.Any(a => !IsPublicAddress(a)))
-            throw new HttpRequestException("Адрес не относится к публичной сети.");
+            throw new HttpRequestException("The address is not on a public network.");
         foreach (var address in addresses)
         {
             var socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
@@ -68,6 +68,6 @@ public static class PublicUrlPolicy
             catch (SocketException) { socket.Dispose(); }
             catch { socket.Dispose(); throw; }
         }
-        throw new HttpRequestException("Не удалось подключиться к сайту.");
+        throw new HttpRequestException("Could not connect to the site.");
     }
 }

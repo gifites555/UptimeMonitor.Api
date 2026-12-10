@@ -30,7 +30,7 @@ public sealed class MonitorWorker(IServiceScopeFactory scopeFactory, IOptions<Mo
                         await checkScope.ServiceProvider.GetRequiredService<MonitorCheckService>().RunAsync(id, token, onlyIfDue: true);
                     }
                     catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
-                    catch (Exception ex) { logger.LogError(ex, "Не удалось проверить сайт {MonitorId}.", id); }
+                    catch (Exception ex) { logger.LogError(ex, "Failed to check site {MonitorId}.", id); }
                 });
 
                 if (DateTime.UtcNow >= nextCleanup)
@@ -40,7 +40,7 @@ public sealed class MonitorWorker(IServiceScopeFactory scopeFactory, IOptions<Mo
                 }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
-            catch (Exception ex) { logger.LogError(ex, "Ошибка фонового мониторинга."); }
+            catch (Exception ex) { logger.LogError(ex, "Background monitoring failed."); }
 
             try { await Task.Delay(TimeSpan.FromSeconds(options.Value.PollIntervalSeconds), stoppingToken); }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }

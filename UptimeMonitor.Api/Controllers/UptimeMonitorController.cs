@@ -40,7 +40,7 @@ public sealed class MonitorsController(AppDbContext db, MonitorCheckService chec
         try
         {
             if (await db.Monitors.CountAsync(token) >= options.Value.MaxMonitors)
-                return Problem(statusCode: 409, title: "Достигнут лимит мониторов");
+                return Problem(statusCode: 409, title: "Monitor limit reached");
             var site = new MonitoredSite
             {
                 Id = Guid.NewGuid(),
@@ -67,8 +67,8 @@ public sealed class MonitorsController(AppDbContext db, MonitorCheckService chec
             var url = new Uri(request.Url).AbsoluteUri;
             if (site.Url != url && (await db.CheckResults.AnyAsync(c => c.MonitorId == id, token)
                 || await db.Incidents.AnyAsync(i => i.MonitorId == id, token)))
-                return Problem(statusCode: 409, title: "Для нового URL создайте отдельный монитор",
-                    detail: "Это сохранит историю и инциденты привязанными к исходному сайту.");
+                return Problem(statusCode: 409, title: "Create a separate monitor for a new URL",
+                    detail: "This keeps check history and incidents associated with the original site.");
             site.Name = request.Name.Trim();
             site.Url = url;
             site.CheckIntervalSeconds = request.CheckIntervalSeconds;
@@ -173,7 +173,7 @@ public sealed class MonitorsController(AppDbContext db, MonitorCheckService chec
         return Ok(new
         {
             GeneratedAtUtc = now,
-            ObservationPoint = "Сервер мониторинга",
+            ObservationPoint = "Monitoring server",
             RetentionDays = options.Value.RetentionDays,
             Monitors = rows.Select(row =>
             {

@@ -39,7 +39,7 @@ public sealed class MonitorCheckService(AppDbContext db, WebsiteChecker checker,
                         MonitorId = monitorId,
                         CheckedAtUtc = DateTime.UtcNow,
                         ResponseTimeMs = options.Value.TimeoutSeconds * 1000L,
-                        ErrorMessage = "Сайт не ответил за отведённое время."
+                        ErrorMessage = "The site did not respond within the allotted time."
                     };
                 }
 

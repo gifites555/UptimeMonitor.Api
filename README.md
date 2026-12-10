@@ -1,53 +1,87 @@
 # Uptime Monitor
 
-Самостоятельно размещаемый мониторинг сайтов на **ASP.NET Core 10 + MySQL**. Проверяет HTTP-доступность, сохраняет время ответа и историю, открывает инцидент при сбое и закрывает после восстановления. Веб-панель на русском языке входит в приложение и не требует Node.js или отдельного frontend-сервера.
+[![Build and test](https://github.com/gifites555/UptimeMonitor.Api/actions/workflows/ci.yml/badge.svg)](https://github.com/gifites555/UptimeMonitor.Api/actions/workflows/ci.yml)
 
-![Панель мониторинга с тестовыми сайтами](docs/dashboard.jpg)
+A self-hosted website monitor built with **ASP.NET Core 10, Entity Framework Core, and MySQL**. Track HTTP availability, response times, and incidents from a responsive English dashboard, with no frontend build step.
 
-> Это наблюдение **из сети вашего сервера**, а не глобальная карта сбоев. Чтобы сравнить результат со своей сетью, разместите приложение на отдельном сервере/VPS. Успешная проверка YouTube означает, что указанный URL отвечает; она не гарантирует воспроизведение видео. HTTP 403/429 может означать защиту сайта от ботов.
+![English dashboard showing example monitors and availability statistics](docs/dashboard.jpg)
 
-## Возможности
+*Dashboard preview with illustrative data. These are sample results, not live availability claims.*
 
-- Добавление, поиск, изменение и удаление мониторов.
-- Автоматические проверки с интервалом 10–86 400 секунд и ручной запуск.
-- HTTP-код, задержка до заголовков ответа, история проверок и инцидентов.
-- Статусы: доступен, недоступен, ещё не проверен, данные устарели.
-- Доля успешных проверок за последние 24 часа и среднее время успешного ответа.
-- Веб-панель с поиском, фильтрами и автообновлением каждые 15 секунд.
-- Защита API ключом, ограничение запросов, запрет обращений к внутренним адресам.
-- MySQL migrations, Docker Compose, тесты и GitHub Actions.
+## Features
 
-## Быстрый запуск с Docker
+- Create, edit, search, filter, and delete website monitors.
+- Schedule checks every 10 seconds to 24 hours, or run a check on demand.
+- Inspect HTTP status, response time, recent checks, and incident history.
+- Automatically open an incident on failure and close it on recovery.
+- See 24-hour success rates and distinguish healthy, down, stale, and unchecked sites.
+- Use a responsive dashboard that refreshes every 15 seconds.
+- Protect API access with an API key, rate limits, and public-address validation.
+- Run with Docker Compose, persistent MySQL storage, and configurable history retention.
 
-Нужен Docker с Compose v2. Из корня репозитория:
+## Quick start
+
+Install Docker with Compose v2, then clone the repository:
 
 ```sh
+git clone https://github.com/gifites555/UptimeMonitor.Api.git
+cd UptimeMonitor.Api
 cp .env.example .env
 ```
 
-В PowerShell: `Copy-Item .env.example .env`.
+In PowerShell, use `Copy-Item .env.example .env` for the last command.
 
-Замените **все три** примера паролей/ключей в `.env` независимыми случайными значениями. Например, `openssl rand -hex 32` или PowerShell 7: `[Convert]::ToHexString([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32))`. Для `API_KEY` нужно 32–512 символов. Для паролей в Compose используйте hex/base64url без `;`, `$`, `#` и кавычек.
+Replace **all three** password/key placeholders in `.env` with independent random values. `API_KEY` must contain 32–512 characters. For Compose database passwords, use hex or base64url characters; avoid `;`, `$`, `#`, and quotes. For example, generate each value with `openssl rand -hex 32`, or in PowerShell 7:
+
+```powershell
+[Convert]::ToHexString([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+```
+
+Start the application:
 
 ```sh
 docker compose up -d --build
 docker compose logs -f api
 ```
 
-Откройте **http://localhost:8080** и введите `API_KEY` из `.env`. База создаётся, миграции применяются автоматически. MySQL не публикуется на хост, веб-порт по умолчанию доступен только локально. Данные находятся в volume `mysql_data`.
+Open **http://localhost:8080**, enter your `API_KEY`, and add a public website such as `https://example.com`. The database is initialized automatically, and the worker runs the first check. The dashboard keeps the key in tab memory; reload the page to clear it, or use **API key → Forget key**.
 
-```sh
-docker compose down
+`docker compose down` stops the services and preserves the database. Adding `-v` deletes the database volume. The web port binds to localhost by default; MySQL is not exposed on the host.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Dashboard["Dashboard · HTML / CSS / JavaScript"] --> API["ASP.NET Core REST API"]
+    API --> Checks["MonitorCheckService"]
+    Worker["Background worker"] --> Checks
+    Checks --> Probe["WebsiteChecker + PublicUrlPolicy"]
+    Probe --> Sites["Public HTTP / HTTPS sites"]
+    API --> Data["EF Core / MySQL"]
+    Checks --> Data
+    Worker --> Retention["History retention"]
+    Retention --> Data
 ```
 
-Команда выше сохраняет данные. `docker compose down -v` **удаляет базу**. Изменение паролей в `.env` не меняет уже созданные учётные записи MySQL: для существующего volume пароль меняют в самой базе.
+The API and worker share the same check service, concurrency limit, and per-monitor locks. A completed check persists its result and updates the incident lifecycle. The worker skips checks that are not due and periodically removes expired history. Readiness checks verify database connectivity and applied migrations.
 
-## Локальный запуск без Docker
+| Area | Implementation |
+| --- | --- |
+| Backend | C# / ASP.NET Core 10, REST controllers, Problem Details, OpenAPI in Development |
+| Persistence | EF Core 9, Pomelo MySQL provider 9, MySQL 8.0/8.4, versioned migrations |
+| Dashboard | Vanilla JavaScript, semantic HTML, responsive CSS; served by the API |
+| Reliability | Bounded concurrency, full-check timeouts, cancellation, stale-result detection |
+| Network controls | URL and redirect validation, DNS validation at connection time, no system proxy or cookies |
+| Delivery | Multi-stage Docker image running as a non-root user, Compose, GitHub Actions, Dependabot |
+| Tests | xUnit, ASP.NET Core test host, SQLite in memory, optional real MySQL |
 
-Нужны .NET SDK 10 и MySQL 8.0/8.4. EF Core и Pomelo остаются на совместимой ветке 9.x; целевая платформа приложения — .NET 10.
+The application targets .NET 10; EF Core and Pomelo are deliberately kept together on the 9.x package line.
 
-1. Создайте отдельную БД `uptime_monitor` и пользователя с правами на неё. Для применения миграций нужны права DDL; для обычной работы — чтение, запись и удаление данных.
-2. Сохраните строку подключения в user-secrets (замените пароль):
+## Run locally
+
+Prerequisites: **.NET SDK 10** and a running **MySQL 8.0 or 8.4** server. Node.js is optional and used only to check JavaScript syntax.
+
+Create an `uptime_monitor` database and a dedicated `uptime` user with access to it. Applying migrations requires schema modification privileges. Store the connection string outside Git:
 
 ```sh
 dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Server=localhost;Port=3306;Database=uptime_monitor;User=uptime;Password=YOUR_PASSWORD" --project UptimeMonitor.Api
@@ -57,85 +91,54 @@ dotnet ef database update --project UptimeMonitor.Api
 dotnet run --project UptimeMonitor.Api --launch-profile http
 ```
 
-Откройте **http://localhost:5134**. В Development без настроенного ключа API доступен только с loopback-адреса. Если ключ уже задан, введите его в панели. Для проверки режима с ключом:
+Open **http://localhost:5134**. In Development, an unconfigured API key allows access only from a loopback address. To require a key locally:
 
 ```sh
 dotnet user-secrets set "Security:ApiKey" "YOUR_RANDOM_KEY_AT_LEAST_32_CHARACTERS" --project UptimeMonitor.Api
 ```
 
-Перезапустите приложение после изменения конфигурации. Для соединения с удалённой MySQL используйте проверку сертификата: `SslMode=VerifyFull;SslCa=/path/to/ca.pem`.
+Restart the app after changing configuration. See the [operations guide](docs/operations.md) for all settings, deployment, migrations, and retention behavior.
 
-## Настройки
+## API at a glance
 
-Секреты хранятся в user-secrets или переменных окружения, **не в Git**. В переменных окружения вместо `:` используется `__`.
+Send `X-Api-Key: <your key>` with every `/api/*` request, except keyless loopback Development requests.
 
-| Настройка | По умолчанию | Назначение |
+| Method | Endpoint | Purpose |
 | --- | --- | --- |
-| `ConnectionStrings__DefaultConnection` | обязательно | Строка подключения MySQL |
-| `Security__ApiKey` | обязательно вне Development | Ключ на 32–512 символов для всех `/api/*` |
-| `Database__MigrateOnStartup` | `false` | Применять миграции при старте; в Compose включено |
-| `Monitoring__Enabled` | `true` | Фоновые проверки и очистка истории |
-| `Monitoring__PollIntervalSeconds` | `5` | Пауза между фоновыми обходами |
-| `Monitoring__TimeoutSeconds` | `10` | Общий таймаут проверки, включая DNS и перенаправления |
-| `Monitoring__MaxConcurrentChecks` | `4` | Общий лимит одновременных HTTP-проверок |
-| `Monitoring__RetentionDays` | `30` | Хранение результатов и завершённых инцидентов |
-| `Monitoring__MaxMonitors` | `1000` | Лимит создаваемых мониторов |
+| GET | `/api/session` | Validate API access |
+| GET / POST | `/api/monitors` | List/search or create monitors |
+| GET | `/api/monitors/overview` | Dashboard statuses and 24-hour statistics |
+| GET / PUT / DELETE | `/api/monitors/{id}` | Read, edit, or delete a monitor |
+| POST | `/api/monitors/{id}/checks` | Run a check |
+| GET | `/api/monitors/{id}/checks` | Read check history |
+| GET | `/api/monitors/{id}/status` | Read the latest result and freshness |
+| GET | `/api/monitors/{id}/incidents` | Read incident history |
+| GET | `/health/live` / `/health/ready` | Process liveness / database readiness |
 
-Очистка выполняется раз в час после обхода. Открытые инциденты не удаляются по сроку хранения. При выключенном worker история автоматически не очищается. Интервал проверки — минимальный промежуток между проверками; при перегрузке фактический промежуток увеличивается.
-
-## API
-
-Во всех запросах передавайте `X-Api-Key: <ваш ключ>` (кроме локального Development без ключа). Примеры — в [UptimeMonitor.Api.http](UptimeMonitor.Api/UptimeMonitor.Api.http). OpenAPI в Development: `/openapi/v1.json`.
-
-| Метод | Путь | Назначение |
-| --- | --- | --- |
-| GET | `/api/session` | Проверить ключ |
-| GET | `/api/monitors?name=Example&limit=100&offset=0` | Список и поиск |
-| GET | `/api/monitors/overview` | Статусы и статистика всех мониторов за 24 ч |
-| POST | `/api/monitors` | Создать монитор |
-| GET / PUT / DELETE | `/api/monitors/{id}` | Получить, изменить или удалить |
-| POST | `/api/monitors/{id}/checks` | Выполнить проверку |
-| GET | `/api/monitors/{id}/checks?limit=50&offset=0` | История проверок |
-| GET | `/api/monitors/{id}/status` | Последний результат и актуальность |
-| GET | `/api/monitors/{id}/incidents?limit=50&offset=0` | История инцидентов |
-| GET | `/health/live` | Процесс работает |
-| GET | `/health/ready` | База доступна и миграции применены |
-
-Тело POST/PUT:
+Create or update a monitor with:
 
 ```json
 {
-  "name": "YouTube",
-  "url": "https://www.youtube.com",
+  "name": "Example website",
+  "url": "https://example.com",
   "checkIntervalSeconds": 60
 }
 ```
 
-Список: `limit` 1–500; история: 1–200. `offset` ≥ 0. Неверные данные возвращают `400`, неверный ключ — `401`, отсутствующий монитор — `404`, конфликт/лимит мониторов — `409`, превышение частоты — `429` с `Retry-After`. Общий лимит: 120 запросов в минуту с одного IP; ручные проверки: 20 в минуту. Ответы об ошибках имеют формат Problem Details.
+See [API behavior and pagination](docs/api.md) and the runnable [HTTP request collection](UptimeMonitor.Api/UptimeMonitor.Api.http). The OpenAPI document is available at `/openapi/v1.json` in Development.
 
-**Поведение истории:** URL нельзя менять после первой проверки — для нового URL создайте отдельный монитор. Имя и интервал можно менять. Удаление монитора каскадно удаляет его проверки и инциденты.
+## What the results mean
 
-## Что означает результат
+- A check succeeds when the final HTTP response is **200–299**, following up to five redirects.
+- Response time measures time to response headers. The monitor does not load page content or execute JavaScript.
+- The first failure opens an incident; consecutive failures keep it open; the first success resolves it.
+- Uptime is the percentage of successful **samples** in the last 24 hours. It is not a time-weighted availability SLA. With no samples, the API returns `null`.
+- `stale` means the last result is older than `2 × check interval + timeout + worker poll interval`.
+- API timestamps use UTC (`Z`); the dashboard displays English dates in the browser's local time zone.
 
-- Успешны конечные ответы HTTP **200–299**; до пяти перенаправлений разрешено.
-- Измеряется время до получения заголовков; тело страницы не загружается и JavaScript не исполняется.
-- Ошибки сети, TLS, таймауты, HTTP 4xx/5xx и запрещённые перенаправления считаются неуспешными проверками.
-- Первый сбой открывает инцидент; следующие сбои продолжают его; первый успешный ответ закрывает.
-- `uptimePercent24Hours` — доля успешных **выборок**, не точный процент времени работы. При отсутствии проверок возвращается `null`, а не 100%.
-- Статус `stale` означает, что результат старше `2 × интервал + таймаут + пауза обхода`.
-- Все API-времена имеют UTC-суффикс `Z`; панель показывает локальное время браузера.
+Checks reflect connectivity **from the monitoring server**. They do not prove a global outage or full application functionality. HTTP 403/429 can indicate bot protection. Run **one application instance per database**: scheduling and locks are process-local. Notifications, multi-user accounts, and distributed probes are not implemented.
 
-## Размещение на сервере
-
-Используйте **один экземпляр приложения на одну БД**: синхронизация проверок и инцидентов выполняется в процессе. Для распределённого мониторинга потребуются отдельные агенты, идентификаторы точек наблюдения и распределённые блокировки.
-
-Поставьте HTTPS reverse proxy перед локальным портом 8080; ключ нельзя передавать по открытому HTTP через Интернет. В Production приложение не стартует без корректного ключа. Статическая оболочка и health endpoints общедоступны, данные мониторинга защищены ключом. Панель хранит ключ только в памяти вкладки, поэтому после перезагрузки его нужно ввести снова.
-
-IP-лимиты за reverse proxy применяются к адресу прокси: приложение намеренно не доверяет произвольному `X-Forwarded-For`. При необходимости настройте дополнительные ограничения на самом прокси. Сетевые запросы разрешены только к публичным HTTP/HTTPS адресам на стандартных портах. DNS проверяется перед непосредственным подключением, каждый redirect валидируется; системный HTTP-прокси и cookies отключены.
-
-Перед обновлением сохраняйте резервную копию MySQL. Для существующей базы предпочтительны отдельно проверенные миграции (`dotnet ef migrations script --idempotent --project UptimeMonitor.Api`) и выключенное `MigrateOnStartup`. Автомиграции Compose удобны для первого запуска.
-
-## Проверки и разработка
+## Development and verification
 
 ```sh
 dotnet test UptimeMonitor.Api.slnx
@@ -144,31 +147,28 @@ dotnet publish UptimeMonitor.Api/UptimeMonitor.Api.csproj -c Release -o artifact
 node --check UptimeMonitor.Api/wwwroot/app.js
 ```
 
-Node.js нужен только для необязательной синтаксической проверки frontend-кода. Основные тесты используют изолированную SQLite in-memory и подменённые HTTP-ответы: реальные сайты не опрашиваются.
+By default, tests use isolated SQLite databases and stub HTTP responses; they do not probe real websites. Set `UPTIME_TEST_MYSQL` to run against a dedicated MySQL test server instead. Each test creates and removes its own database. See [CONTRIBUTING.md](CONTRIBUTING.md) for setup and test details.
 
-Для тестов на **настоящем MySQL** задайте `UPTIME_TEST_MYSQL` — строку подключения к локальному тестовому серверу с правами создавать/удалять базы. Каждый тест создаёт уникальную БД `uptime_tests_<guid>`, применяет настоящие миграции и удаляет только свою БД. Не используйте производственный сервер. Пример для PowerShell:
-
-```powershell
-$env:UPTIME_TEST_MYSQL = 'Server=127.0.0.1;User=test_admin;Password=TEST_PASSWORD'
-dotnet test UptimeMonitor.Api.slnx
-Remove-Item Env:UPTIME_TEST_MYSQL
-```
-
-GitHub Actions проверяет обе БД, сборку Release, аудит NuGet, публикацию и запуск Docker Compose. Dependabot настроен для NuGet, Docker и Actions.
+[GitHub Actions](.github/workflows/ci.yml) is configured to run tests against both databases, build Release, audit NuGet dependencies, check browser JavaScript, publish the app, and smoke-test Docker Compose. [Dependabot](.github/dependabot.yml) checks NuGet, Docker, and Actions dependencies.
 
 ```text
 UptimeMonitor.Api/
-  Controllers/     HTTP API
-  Services/        HTTP-проверки, планировщик, инциденты и сетевая политика
-  Data/            EF Core / MySQL
-  Models/          Сущности и валидация запросов
-  Migrations/      Существующая история миграций
-  Security/        Проверка API-ключа
-  Configuration/   Настройки и сериализация UTC
-  wwwroot/         Веб-панель без сборки frontend
-UptimeMonitor.Api.Tests/  Автоматические тесты
+  Configuration/   Validated options and UTC serialization
+  Controllers/     HTTP API and dashboard queries
+  Data/            EF Core database context
+  Migrations/      Versioned database schema
+  Models/          Entities and request validation
+  Security/        API-key middleware
+  Services/        Checks, scheduling, incidents, retention, network policy
+  wwwroot/         Dashboard with no frontend build step
+UptimeMonitor.Api.Tests/  Unit and integration tests
+docs/                    API and operations guides, dashboard preview
 ```
 
-## Перед публикацией на GitHub
+## Contributing and security
 
-`.env`, user-secrets, результаты тестов и сборки не должны попадать в репозиторий. `.env.example` содержит только примеры. Если реальные пароли когда-либо попадали в Git, удаление из текущих файлов недостаточно: смените их и очистите историю до публикации. Лицензия на распространение исходного кода пока не выбрана владельцем проекта.
+Read the [contribution guide](CONTRIBUTING.md) before submitting changes and the [security policy](SECURITY.md) for reporting vulnerabilities. Keep API keys, connection strings, `.env`, and generated artifacts out of commits.
+
+## License
+
+No open-source license has been selected for this repository yet.

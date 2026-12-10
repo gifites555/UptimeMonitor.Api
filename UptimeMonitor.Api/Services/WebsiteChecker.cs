@@ -16,7 +16,7 @@ public sealed class WebsiteChecker(HttpClient httpClient)
         try
         {
             if (!PublicUrlPolicy.TryValidate(monitor.Url, out var uri))
-                throw new HttpRequestException("Адрес не разрешён для публичного HTTP/HTTPS мониторинга.");
+                throw new HttpRequestException("The address is not allowed for public HTTP/HTTPS monitoring.");
 
             // Every redirect destination must pass the same URL and connection policy.
             for (var redirects = 0; ; redirects++)
@@ -26,28 +26,28 @@ public sealed class WebsiteChecker(HttpClient httpClient)
                 if (response.StatusCode is HttpStatusCode.MovedPermanently or HttpStatusCode.Found
                     or HttpStatusCode.SeeOther or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect)
                 {
-                    if (redirects >= 5) throw new HttpRequestException("Слишком много перенаправлений.");
+                    if (redirects >= 5) throw new HttpRequestException("Too many redirects.");
                     if (response.Headers.Location is not { } location
                         || !Uri.TryCreate(uri, location, out var next)
                         || !PublicUrlPolicy.TryValidate(next.AbsoluteUri, out var validated))
-                        throw new HttpRequestException("Сайт перенаправляет на недопустимый адрес.");
+                        throw new HttpRequestException("The site redirects to a disallowed address.");
                     uri = validated;
                     continue;
                 }
                 result.StatusCode = (int)response.StatusCode;
                 result.IsSuccessful = response.IsSuccessStatusCode;
-                if (!result.IsSuccessful) result.ErrorMessage = $"Сайт вернул HTTP {result.StatusCode}.";
+                if (!result.IsSuccessful) result.ErrorMessage = $"The site returned HTTP {result.StatusCode}.";
                 break;
             }
         }
         catch (HttpRequestException)
         {
             // Do not expose internal addresses or TLS/DNS diagnostics to clients.
-            result.ErrorMessage = "Ошибка сети, TLS или запрещённый адрес/перенаправление.";
+            result.ErrorMessage = "Network or TLS error, or a disallowed address or redirect.";
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            result.ErrorMessage = "Сайт не ответил за отведённое время.";
+            result.ErrorMessage = "The site did not respond within the allotted time.";
         }
         finally { result.ResponseTimeMs = stopwatch.ElapsedMilliseconds; }
         return result;

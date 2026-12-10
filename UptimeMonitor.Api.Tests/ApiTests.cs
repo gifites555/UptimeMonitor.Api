@@ -34,7 +34,7 @@ public class ApiTests
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/live")).StatusCode);
         var page = await client.GetAsync("/");
         Assert.Equal(HttpStatusCode.OK, page.StatusCode);
-        Assert.Contains("Сайты под наблюдением", await page.Content.ReadAsStringAsync());
+        Assert.Contains("Keep an eye on your sites", await page.Content.ReadAsStringAsync());
         Assert.True(page.Headers.Contains("Content-Security-Policy"));
     }
 
@@ -224,7 +224,7 @@ public class ApiTests
         var result = await response.Content.ReadFromJsonAsync<CheckResult>();
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.False(result!.IsSuccessful);
-        Assert.Contains("время", result.ErrorMessage);
+        Assert.Contains("allotted time", result.ErrorMessage);
         Assert.Single((await client.GetFromJsonAsync<Incident[]>($"/api/monitors/{id}/incidents"))!);
     }
 

@@ -16,11 +16,11 @@ builder.Services.AddOptions<MonitoringOptions>()
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException(
-        "Задайте ConnectionStrings__DefaultConnection или user-secrets. См. README.md.");
+        "Set ConnectionStrings__DefaultConnection or configure user secrets. See README.md.");
 var apiKey = builder.Configuration["Security:ApiKey"];
 if ((!builder.Environment.IsDevelopment() || !string.IsNullOrEmpty(apiKey))
     && (string.IsNullOrWhiteSpace(apiKey) || apiKey.Length < 32 || apiKey.Length > 512))
-    throw new InvalidOperationException("Security:ApiKey должен содержать от 32 до 512 символов.");
+    throw new InvalidOperationException("Security:ApiKey must contain between 32 and 512 characters.");
 
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))));
@@ -59,7 +59,7 @@ builder.Services.AddRateLimiter(options =>
     options.OnRejected = async (context, token) =>
     {
         context.HttpContext.Response.Headers.RetryAfter = "60";
-        await Results.Problem(statusCode: 429, title: "Слишком много запросов", detail: "Повторите через минуту.")
+        await Results.Problem(statusCode: 429, title: "Too many requests", detail: "Try again in one minute.")
             .ExecuteAsync(context.HttpContext);
     };
 });

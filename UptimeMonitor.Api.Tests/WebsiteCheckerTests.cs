@@ -97,7 +97,7 @@ public class WebsiteCheckerTests
         using var client = new HttpClient(new StubHandler((_, _) => throw new TaskCanceledException()));
         var result = await new WebsiteChecker(client).CheckAsync(Monitor);
         Assert.False(result.IsSuccessful);
-        Assert.Contains("время", result.ErrorMessage);
+        Assert.Contains("allotted time", result.ErrorMessage);
     }
 
     [Fact]

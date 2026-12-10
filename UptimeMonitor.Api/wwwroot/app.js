@@ -1,8 +1,8 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const state = { key: "", monitors: [], selected: null, editing: null, deleting: null, loading: false, detailsVersion: 0 };
-const labels = { up: "Доступен", down: "Недоступен", stale: "Данные устарели", unknown: "Нет проверок" };
-const date = (value) => value ? new Date(value).toLocaleString("ru-RU", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "—";
+const labels = { up: "Up", down: "Down", stale: "Stale", unknown: "Not checked yet" };
+const date = (value) => value ? new Date(value).toLocaleString("en-US", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "—";
 function element(tag, text, className) {
   const node = document.createElement(tag);
   if (text !== undefined && text !== null) node.textContent = text;
@@ -26,7 +26,7 @@ async function api(path, options = {}) {
     try { problem = await response.json(); } catch { /* A reverse proxy may return plain text. */ }
     if (response.status === 401 && !$("access-dialog").open) $("access-dialog").showModal();
     const validation = problem.errors ? Object.values(problem.errors).flat().join(" ") : "";
-    throw new Error(validation || problem.detail || problem.title || `Ошибка сервера (${response.status})`);
+    throw new Error(validation || problem.detail || problem.title || `Server error (${response.status})`);
   }
   return response.status === 204 ? null : response.json();
 }
@@ -54,30 +54,30 @@ function render() {
   for (const monitor of visible) {
     const row = element("tr");
     const name = element("td");
-    name.append(button(monitor.name, "site-name", () => showDetails(monitor.id), `История: ${monitor.name}`));
+    name.append(button(monitor.name, "site-name", () => showDetails(monitor.id), `History: ${monitor.name}`));
     const url = element("span", monitor.url, "site-url");
     url.title = monitor.url;
     name.append(url);
     const status = element("td"); status.append(badge(monitor.status));
-    const response = element("td", monitor.lastCheck ? `${monitor.lastCheck.responseTimeMs} мс` : "—", "numeric");
-    const uptime = element("td", monitor.uptimePercent24Hours === null ? "—" : `${monitor.uptimePercent24Hours.toLocaleString("ru-RU")}%`, "numeric");
+    const response = element("td", monitor.lastCheck ? `${monitor.lastCheck.responseTimeMs} ms` : "—", "numeric");
+    const uptime = element("td", monitor.uptimePercent24Hours === null ? "—" : `${monitor.uptimePercent24Hours.toLocaleString("en-US")}%`, "numeric");
     if (monitor.uptimePercent24Hours === 100) uptime.classList.add("uptime");
-    uptime.title = `Доля успешных проверок из ${monitor.checksLast24Hours} за последние 24 часа`;
+    uptime.title = `Percentage of successful checks out of ${monitor.checksLast24Hours} in the last 24 hours`;
     const last = element("td", date(monitor.lastCheck?.checkedAtUtc), "check-time");
-    status.dataset.label = "Статус";
-    response.dataset.label = "Время ответа";
-    uptime.dataset.label = "Успешных за 24 ч";
-    last.dataset.label = "Последняя проверка";
+    status.dataset.label = "Status";
+    response.dataset.label = "Response time";
+    uptime.dataset.label = "Uptime (24h)";
+    last.dataset.label = "Last checked";
     const actions = element("td");
     const group = element("div", undefined, "row-actions");
-    group.append(button("↻", "secondary", e => runCheck(monitor.id, e.currentTarget), `Проверить ${monitor.name} сейчас`),
-      button("Изменить", "quiet", () => openEditor(monitor)),
-      button("×", "quiet", () => openDelete(monitor), `Удалить ${monitor.name}`));
+    group.append(button("↻", "secondary", e => runCheck(monitor.id, e.currentTarget), `Check ${monitor.name} now`),
+      button("Edit", "quiet", () => openEditor(monitor)),
+      button("×", "quiet", () => openDelete(monitor), `Delete ${monitor.name}`));
     actions.append(group); row.append(name, status, response, uptime, last, actions); $("monitors").append(row);
   }
   $("empty").hidden = visible.length > 0;
-  $("empty-title").textContent = state.monitors.length ? "Ничего не найдено" : "Добавьте первый сайт";
-  $("empty-text").textContent = state.monitors.length ? "Попробуйте изменить запрос или фильтр статуса." : "Укажите адрес — сервер начнёт проверять его автоматически.";
+  $("empty-title").textContent = state.monitors.length ? "No matching sites" : "Add your first site";
+  $("empty-text").textContent = state.monitors.length ? "Try a different search or status filter." : "Enter a URL to start monitoring it automatically.";
   $("empty-add").hidden = state.monitors.length > 0;
 }
 async function refresh() {
@@ -88,7 +88,7 @@ async function refresh() {
     const overview = await api("/monitors/overview");
     state.monitors = overview.monitors;
     render();
-    $("updated").textContent = `Обновлено ${date(overview.generatedAtUtc)} · история хранится ${overview.retentionDays} дн.`;
+    $("updated").textContent = `Updated ${date(overview.generatedAtUtc)} · history retained for ${overview.retentionDays} days`;
     $("loading").hidden = true;
     if (state.selected) {
       if (state.monitors.some(m => m.id === state.selected)) await showDetails(state.selected, false);
@@ -98,7 +98,7 @@ async function refresh() {
   } catch (error) {
     state.monitors = state.monitors.map(m => ({ ...m, status: m.lastCheck ? "stale" : "unknown" }));
     render();
-    $("updated").textContent = "Нет связи с сервером — показанные данные могут быть устаревшими";
+    $("updated").textContent = "Cannot connect to the server — displayed data may be out of date";
     $("loading").hidden = true;
     notice(error.message);
     return false;
@@ -111,8 +111,8 @@ function openEditor(monitor = null) {
   form.elements.url.value = monitor?.url ?? "";
   form.elements.url.readOnly = !!monitor?.lastCheck;
   form.elements.checkIntervalSeconds.value = monitor?.checkIntervalSeconds ?? 60;
-  $("form-title").textContent = monitor ? "Изменить монитор" : "Добавить сайт";
-  $("url-help").textContent = monitor?.lastCheck ? "У этого адреса уже есть история. Для другого URL создайте новый монитор." : "Публичный HTTP/HTTPS адрес, стандартный порт 80 или 443.";
+  $("form-title").textContent = monitor ? "Edit monitor" : "Add site";
+  $("url-help").textContent = monitor?.lastCheck ? "This URL already has check history. Create a new monitor to track a different URL." : "A public HTTP/HTTPS URL using the default port (80 or 443).";
   formError("form-error", null); $("monitor-dialog").showModal();
 }
 $("monitor-form").addEventListener("submit", async event => {
@@ -121,12 +121,12 @@ $("monitor-form").addEventListener("submit", async event => {
   try {
     const body = JSON.stringify({ name: form.elements.name.value.trim(), url: form.elements.url.value.trim(), checkIntervalSeconds: Number(form.elements.checkIntervalSeconds.value) });
     await api(state.editing ? `/monitors/${state.editing}` : "/monitors", { method: state.editing ? "PUT" : "POST", body });
-    $("monitor-dialog").close(); notice(state.editing ? "Монитор обновлён." : "Сайт добавлен. Первая проверка появится автоматически.", true); await refresh();
+    $("monitor-dialog").close(); notice(state.editing ? "Monitor updated." : "Site added. The first check will run automatically.", true); await refresh();
   } catch (error) { formError("form-error", error); } finally { submit.disabled = false; }
 });
 async function runCheck(id, target) {
   target.disabled = true;
-  try { await api(`/monitors/${id}/checks`, { method: "POST" }); notice("Проверка выполнена. Результат обновлён.", true); await refresh(); }
+  try { await api(`/monitors/${id}/checks`, { method: "POST" }); notice("Check completed. Results updated.", true); await refresh(); }
   catch (error) { notice(error.message); } finally { target.disabled = false; }
 }
 function openDelete(monitor) {
@@ -138,7 +138,7 @@ $("delete-form").addEventListener("submit", async event => {
   try {
     await api(`/monitors/${state.deleting}`, { method: "DELETE" });
     if (state.selected === state.deleting) closeDetails();
-    $("delete-dialog").close(); notice("Монитор удалён.", true); await refresh();
+    $("delete-dialog").close(); notice("Monitor deleted.", true); await refresh();
   } catch (error) { formError("delete-error", error); } finally { submit.disabled = false; }
 });
 function closeDetails() { state.selected = null; state.detailsVersion++; $("details").hidden = true; }
@@ -151,25 +151,25 @@ async function showDetails(id, scroll = true) {
     const [checks, incidents] = await Promise.all([api(`/monitors/${id}/checks`), api(`/monitors/${id}/incidents`)]);
     if (version !== state.detailsVersion) return;
     $("detail-title").textContent = monitor.name;
-    $("detail-summary").textContent = `${monitor.url} · интервал ${monitor.checkIntervalSeconds} с · проверок за 24 часа: ${monitor.checksLast24Hours}. Процент доступности — доля успешных проверок, а не точное время работы.`;
+    $("detail-summary").textContent = `${monitor.url} · every ${monitor.checkIntervalSeconds} s · ${monitor.checksLast24Hours} checks in the last 24 hours. Uptime is the percentage of successful checks, not exact time availability.`;
     $("checks").replaceChildren(); $("history-bars").replaceChildren(); $("incidents").replaceChildren();
     for (const check of [...checks].reverse()) {
       const bar = element("span", undefined, check.isSuccessful ? "" : "failed");
-      bar.title = `${date(check.checkedAtUtc)} · ${check.isSuccessful ? "Доступен" : check.errorMessage || "Ошибка"} · ${check.responseTimeMs} мс`;
+      bar.title = `${date(check.checkedAtUtc)} · ${check.isSuccessful ? "Up" : check.errorMessage || "Error"} · ${check.responseTimeMs} ms`;
       bar.setAttribute("aria-label", bar.title); $("history-bars").append(bar);
     }
     for (const check of checks) {
-      const row = element("tr"); const status = element("td", check.statusCode ? `HTTP ${check.statusCode}` : "Ошибка сети");
-      status.title = check.errorMessage || "Проверка успешна";
-      row.append(element("td", date(check.checkedAtUtc)), status, element("td", `${check.responseTimeMs} мс`)); $("checks").append(row);
+      const row = element("tr"); const status = element("td", check.statusCode ? `HTTP ${check.statusCode}` : "Network error");
+      status.title = check.errorMessage || "Check succeeded";
+      row.append(element("td", date(check.checkedAtUtc)), status, element("td", `${check.responseTimeMs} ms`)); $("checks").append(row);
     }
-    if (!checks.length) { const row = element("tr"); const cell = element("td", "Проверок пока нет."); cell.colSpan = 3; row.append(cell); $("checks").append(row); }
+    if (!checks.length) { const row = element("tr"); const cell = element("td", "No checks yet."); cell.colSpan = 3; row.append(cell); $("checks").append(row); }
     for (const incident of incidents) {
       const card = element("article", undefined, "incident");
-      card.append(element("span", incident.isOpen ? "Открыт" : "Завершён", `badge ${incident.isOpen ? "down" : "up"}`), element("p", incident.errorMessage || "Проверка не прошла"), element("div", `Начало: ${date(incident.startedAtUtc)}`), element("div", `Восстановление: ${date(incident.resolvedAtUtc)}`));
+      card.append(element("span", incident.isOpen ? "Open" : "Resolved", `badge ${incident.isOpen ? "down" : "up"}`), element("p", incident.errorMessage || "Check failed"), element("div", `Started: ${date(incident.startedAtUtc)}`), element("div", `Recovered: ${date(incident.resolvedAtUtc)}`));
       $("incidents").append(card);
     }
-    if (!incidents.length) $("incidents").append(element("p", "Инцидентов за доступный период нет.", "no-history"));
+    if (!incidents.length) $("incidents").append(element("p", "No incidents in the retained history.", "no-history"));
     $("details").hidden = false;
     if (scroll) $("details").scrollIntoView({ behavior: "smooth", block: "start" });
   } catch (error) { if (version === state.detailsVersion) notice(error.message); }
@@ -182,7 +182,7 @@ $("access-form").addEventListener("submit", async event => {
   } catch (error) { state.key = ""; formError("access-error", error); } finally { submit.disabled = false; }
 });
 $("logout").addEventListener("click", () => {
-  state.key = ""; $("api-key").value = ""; state.monitors = []; render(); closeDetails(); notice("Ключ удалён из памяти вкладки."); $("updated").textContent = "Нет подключения";
+  state.key = ""; $("api-key").value = ""; state.monitors = []; render(); closeDetails(); notice("API key removed from this tab’s memory."); $("updated").textContent = "Disconnected";
 });
 $("access-button").addEventListener("click", () => { formError("access-error", null); $("access-dialog").showModal(); });
 for (const id of ["add-button", "empty-add"]) $(id).addEventListener("click", () => openEditor());
